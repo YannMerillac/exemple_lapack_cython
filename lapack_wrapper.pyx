@@ -2,6 +2,8 @@
 import numpy as np
 cimport numpy as cnp
 from scipy.linalg.cython_lapack cimport dgeev, zheevd
+from scipy.linalg.cython_blas cimport zherk
+
 
 def cython_dgeev(double[:, ::1] A):
     """
@@ -98,3 +100,38 @@ def cython_zheevd(double complex[:, ::1] A):
         
     # A is overwritten with the orthonormal eigenvectors
     return np.asarray(w), np.asarray(A)
+
+
+def cython_zherk(double complex[:, ::1] A, double alpha, double beta=0.0):
+    """
+    Computes C = alpha * A.H @ A + beta * C
+    A is C-contiguous with shape (M, N)
+    """
+    cdef int i,j
+    cdef int m = A.shape[0]
+    cdef int n = A.shape[1]
+    
+    # The result C will be (N, N)
+    # We create it in C-order. 
+    cdef double complex[:, ::1] C = np.zeros((n, n), dtype=np.complex128)
+
+    # BLAS Parameters for C-contiguous A^H @ A:
+    # We treat A (M,N) C-style as B (N,M) F-style.
+    # To get (N,N) output, the 'n' parameter for BLAS is N.
+    # The 'k' parameter (inner dimension) is M.
+    cdef char* uplo = 'L'   # 'L' in BLAS + C-order view = Upper Triangle in result
+    cdef char* trans = 'n'  # 'n' in BLAS because we are treating A as A.T
+    cdef int nn = n
+    cdef int kk = m
+    cdef int lda = n        # Leading dimension is the number of columns
+    cdef int ldc = n
+
+    zherk(uplo, trans, &nn, &kk, &alpha, &A[0,0], &lda, &beta, &C[0,0], &ldc)
+    
+    # fill lower triangular part
+    for i in range(n):
+        for j in range(i + 1, n):
+            C[j, i].real = C[i, j].real
+            C[j, i].imag = -C[i, j].imag  # Conjugate
+
+    return np.asarray(C)

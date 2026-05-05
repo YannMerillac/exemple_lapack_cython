@@ -1,5 +1,5 @@
 import numpy as np
-from lapack_wrapper import cython_dgeev, cython_zheevd
+from lapack_wrapper import cython_dgeev, cython_zheevd, cython_zherk
 
 # Create a random matrix (must be Fortran-contiguous or we transpose)
 A = np.array([[1.0, 2.0], [3.0, 4.0]], order='F')
@@ -28,3 +28,9 @@ print("Eigenvectors Matrix:\n", eigenvectors)
 # Verify with NumPy
 np_w, np_v = np.linalg.eigh(A)
 print("NumPy match:", np.allclose(eigenvalues, np_w))
+
+B = np.random.rand(1000, 4) + 1j * np.random.rand(1000, 4)
+corr = cython_zherk(B, 1.0)
+corr_numpy = B.T.conj() @ B
+
+print(np.abs(corr - corr_numpy).max())
